@@ -7,8 +7,9 @@ import { flattenReviewerFindings, normalizeAndFilterFindings } from "./findings.
 import { formatReport } from "./report.js";
 import { buildReviewerPrompt, buildAggregatorPrompt } from "./prompt.js";
 import { estimateTokens, formatTokenCount } from "./tokens.js";
+import type { NormalizedFinding, ReviewerResult, ReviewOptions, ReviewResult, SpinnerState } from "./types.js";
 
-export async function runAiReview(options = {}) {
+export async function runAiReview(options: ReviewOptions = {}): Promise<ReviewResult> {
   const cwd = options.cwd ?? process.cwd();
   const scope = options.scope ?? "all";
   const minSeverity = options.minSeverity ?? "medium";
@@ -20,14 +21,13 @@ export async function runAiReview(options = {}) {
   const changes = collectGitChanges({ cwd, scope });
 
   if (!changes.diff.trim()) {
-    const report = "# AI Review: uncommitted changes\n\nNo uncommitted changes found.";
     return {
       scope,
       changedFiles: [],
       reviewers: [],
       reviewerResults: [],
       findings: [],
-      report,
+      report: "# AI Review: uncommitted changes\n\nNo uncommitted changes found.",
       empty: true
     };
   }
@@ -51,20 +51,19 @@ export async function runAiReview(options = {}) {
         minSeverity
       })
     }));
-    return { scope, changedFiles: changes.changedFiles, reviewers, reviewerResults: [], findings: [], prompts };
+    return { scope, changedFiles: changes.changedFiles, reviewers, reviewerResults: [], findings: [], prompts, empty: false };
   }
 
-  // Shared mutable state for the spinner (updated by both review.js and subagents.js)
-  const spinnerState = { completed: 0, running: 0, totalInTokens: 0, totalOutTokens: 0 };
+  const spinnerState: SpinnerState = { completed: 0, running: 0, totalInTokens: 0, totalOutTokens: 0 };
   let aggregated = true;
-  let findings = [];
+  let findings: NormalizedFinding[] = [];
 
   const spinner = startSpinner({
     total: reviewers.length + 1, // +1 for the aggregator
     getProgress: () => spinnerState
   });
 
-  let reviewerResults;
+  let reviewerResults: ReviewerResult[];
   try {
     reviewerResults = await runReviewerSubagents({
       cwd,
@@ -78,18 +77,6 @@ export async function runAiReview(options = {}) {
       spinnerState
     });
 
-    // Count tokens from reviewer prompts and responses (update spinnerState)
-    for (const result of reviewerResults) {
-      if (result.raw) {
-        spinnerState.totalOutTokens += estimateTokens(result.raw);
-      }
-    }
-    for (const reviewer of reviewers) {
-      const prompt = buildReviewerPrompt({ reviewer, diff: changes.diff, changedFiles: changes.changedFiles, projectContext, minSeverity });
-      spinnerState.totalInTokens += estimateTokens(prompt);
-    }
-
-    // Mark reviewers as completed, aggregator is running
     spinnerState.completed = reviewers.length;
     spinnerState.running = 1;
 
@@ -124,7 +111,7 @@ export async function runAiReview(options = {}) {
       aggregated = false;
       spinnerState.completed += 1;
       spinnerState.running = 0;
-      onProgress?.(`Aggregator failed; using local dedupe: ${error.message}`);
+      onProgress?.(`Aggregator failed; using local dedupe: ${(error as Error).message}`);
       findings = normalizeAndFilterFindings(flattenReviewerFindings(reviewerResults), {
         minSeverity,
         minConfidence,
@@ -139,7 +126,7 @@ export async function runAiReview(options = {}) {
     scope,
     changedFiles: changes.changedFiles,
     reviewers,
-    reviewerResults,
+    reviewerResults: reviewerResults!,
     findings,
     aggregated,
     totalInTokens: spinnerState.totalInTokens,
@@ -150,7 +137,7 @@ export async function runAiReview(options = {}) {
     try {
       writeFileSync(join(cwd, "ai-review.md"), report, "utf8");
     } catch (writeError) {
-      onProgress?.(`Failed to write ai-review.md: ${writeError.message}`);
+      onProgress?.(`Failed to write ai-review.md: ${(writeError as Error).message}`);
     }
   }
 
@@ -160,7 +147,7 @@ export async function runAiReview(options = {}) {
     scope,
     changedFiles: changes.changedFiles,
     reviewers,
-    reviewerResults,
+    reviewerResults: reviewerResults!,
     findings,
     report,
     aggregated,

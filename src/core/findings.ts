@@ -1,6 +1,7 @@
 import { CONFIDENCE_RANK, SEVERITY_RANK } from "./config.js";
+import type { ConfidenceLevel, NormalizedFinding, RawFinding, ReviewerCategory, ReviewerResult, SeverityLevel } from "./types.js";
 
-const VALID_CATEGORIES = new Set([
+const VALID_CATEGORIES = new Set<ReviewerCategory>([
   "correctness",
   "regression",
   "security",
@@ -12,10 +13,13 @@ const VALID_CATEGORIES = new Set([
   "performance"
 ]);
 
-export function normalizeAndFilterFindings(findings, { minSeverity = "medium", minConfidence = "medium", maxFindings = 20 } = {}) {
+export function normalizeAndFilterFindings(
+  findings: RawFinding[],
+  { minSeverity = "medium" as SeverityLevel, minConfidence = "medium" as ConfidenceLevel, maxFindings = 20 } = {}
+): NormalizedFinding[] {
   const normalized = findings
     .map(normalizeFinding)
-    .filter(Boolean)
+    .filter((f): f is NormalizedFinding => f !== undefined)
     .filter((finding) => SEVERITY_RANK[finding.severity] >= SEVERITY_RANK[minSeverity])
     .filter((finding) => CONFIDENCE_RANK[finding.confidence] >= CONFIDENCE_RANK[minConfidence]);
 
@@ -24,24 +28,26 @@ export function normalizeAndFilterFindings(findings, { minSeverity = "medium", m
     .slice(0, maxFindings);
 }
 
-export function flattenReviewerFindings(reviewerResults) {
-  const findings = [];
+export function flattenReviewerFindings(reviewerResults: ReviewerResult[]): RawFinding[] {
+  const findings: RawFinding[] = [];
   for (const result of reviewerResults) {
-    for (const finding of result.findings ?? []) {
-      findings.push({ ...finding, reviewers: mergeReviewers(finding.reviewers, result.reviewer) });
+    for (const finding of result.findings) {
+      findings.push({ ...finding, reviewers: mergeReviewers(finding["reviewers"], result.reviewer) });
     }
   }
   return findings;
 }
 
-export function normalizeFinding(finding) {
+export function normalizeFinding(finding: unknown): NormalizedFinding | undefined {
   if (!finding || typeof finding !== "object") return undefined;
-  const severity = normalizeEnum(finding.severity, SEVERITY_RANK, "low");
-  const confidence = normalizeEnum(finding.confidence, CONFIDENCE_RANK, "low");
-  const category = VALID_CATEGORIES.has(finding.category) ? finding.category : "correctness";
-  const file = typeof finding.file === "string" ? finding.file.trim() : "";
-  const title = typeof finding.title === "string" ? finding.title.trim() : "";
-  const problem = typeof finding.problem === "string" ? finding.problem.trim() : "";
+  const raw = finding as Record<string, unknown>;
+  const severity = normalizeEnum<SeverityLevel>(raw["severity"], SEVERITY_RANK, "low");
+  const confidence = normalizeEnum<ConfidenceLevel>(raw["confidence"], CONFIDENCE_RANK, "low");
+  const categoryKey = String(raw["category"] ?? "").toLowerCase();
+  const category: ReviewerCategory = VALID_CATEGORIES.has(categoryKey as ReviewerCategory) ? categoryKey as ReviewerCategory : "correctness";
+  const file = typeof raw["file"] === "string" ? raw["file"].trim() : "";
+  const title = typeof raw["title"] === "string" ? raw["title"].trim() : "";
+  const problem = typeof raw["problem"] === "string" ? raw["problem"].trim() : "";
 
   if (!file || !title || !problem) return undefined;
 
@@ -49,20 +55,20 @@ export function normalizeFinding(finding) {
     severity,
     category,
     file,
-    lineStart: toPositiveInt(finding.lineStart),
-    lineEnd: toPositiveInt(finding.lineEnd),
+    lineStart: toPositiveInt(raw["lineStart"]),
+    lineEnd: toPositiveInt(raw["lineEnd"]),
     title,
     problem,
-    whyItMatters: stringOrEmpty(finding.whyItMatters),
-    suggestedFix: stringOrEmpty(finding.suggestedFix),
-    suggestedTest: stringOrEmpty(finding.suggestedTest),
+    whyItMatters: stringOrEmpty(raw["whyItMatters"]),
+    suggestedFix: stringOrEmpty(raw["suggestedFix"]),
+    suggestedTest: stringOrEmpty(raw["suggestedTest"]),
     confidence,
-    reviewers: mergeReviewers(finding.reviewers)
+    reviewers: mergeReviewers(raw["reviewers"])
   };
 }
 
-export function dedupeFindings(findings) {
-  const byKey = new Map();
+export function dedupeFindings(findings: NormalizedFinding[]): NormalizedFinding[] {
+  const byKey = new Map<string, NormalizedFinding>();
   for (const finding of findings) {
     const key = findingKey(finding);
     const previous = byKey.get(key);
@@ -72,19 +78,19 @@ export function dedupeFindings(findings) {
     }
 
     const better = compareFindings(finding, previous) < 0 ? finding : previous;
-    better.reviewers = [...new Set([...(previous.reviewers ?? []), ...(finding.reviewers ?? [])])];
+    better.reviewers = [...new Set([...previous.reviewers, ...finding.reviewers])];
     byKey.set(key, better);
   }
   return [...byKey.values()];
 }
 
-function findingKey(finding) {
+function findingKey(finding: NormalizedFinding): string {
   const lineBucket = finding.lineStart ? Math.floor(finding.lineStart / 5) * 5 : "file";
   const titleKey = finding.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 64);
   return `${finding.file}:${lineBucket}:${finding.category}:${titleKey}`;
 }
 
-function compareFindings(a, b) {
+function compareFindings(a: NormalizedFinding, b: NormalizedFinding): number {
   const severityDelta = SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity];
   if (severityDelta !== 0) return severityDelta;
   const confidenceDelta = CONFIDENCE_RANK[b.confidence] - CONFIDENCE_RANK[a.confidence];
@@ -92,21 +98,21 @@ function compareFindings(a, b) {
   return a.file.localeCompare(b.file);
 }
 
-function normalizeEnum(value, map, fallback) {
+function normalizeEnum<T extends string>(value: unknown, map: Record<T, number>, fallback: T): T {
   const key = String(value ?? "").toLowerCase();
-  return Object.hasOwn(map, key) ? key : fallback;
+  return (Object.hasOwn(map, key) ? key : fallback) as T;
 }
 
-function toPositiveInt(value) {
+function toPositiveInt(value: unknown): number | undefined {
   const number = Number(value);
   return Number.isInteger(number) && number > 0 ? number : undefined;
 }
 
-function stringOrEmpty(value) {
+function stringOrEmpty(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function mergeReviewers(value, fallback) {
+function mergeReviewers(value: unknown, fallback?: string): string[] {
   const values = Array.isArray(value) ? value : value ? [value] : [];
   if (fallback) values.push(fallback);
   return [...new Set(values.map(String).filter(Boolean))];

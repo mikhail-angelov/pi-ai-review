@@ -1,13 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { formatReport } from "../src/core/report.js";
+import type { NormalizedFinding, Reviewer, ReviewerResult } from "../src/core/types.js";
 
-const SAMPLE_FINDINGS = [
+const SAMPLE_FINDINGS: NormalizedFinding[] = [
   {
     severity: "high",
     category: "security",
     file: "src/auth.ts",
     lineStart: 42,
+    lineEnd: undefined,
     title: "Missing ownership check",
     problem: "Route does not check user ownership",
     whyItMatters: "Users could access other users' data",
@@ -20,38 +22,43 @@ const SAMPLE_FINDINGS = [
     severity: "medium",
     category: "correctness",
     file: "src/utils.ts",
+    lineStart: undefined,
+    lineEnd: undefined,
     title: "Possible null reference",
     problem: "Variable may be null when accessed",
+    whyItMatters: "",
+    suggestedFix: "",
+    suggestedTest: "",
     confidence: "medium",
     reviewers: ["correctness"]
   }
 ];
 
-const SAMPLE_REVIEWERS = [
-  { id: "correctness", label: "Correctness Reviewer" },
-  { id: "security", label: "Security Reviewer" }
+const SAMPLE_REVIEWERS: Reviewer[] = [
+  { id: "correctness", label: "Correctness Reviewer", defaultEnabled: true, fileHints: [], instructions: "" },
+  { id: "security", label: "Security Reviewer", defaultEnabled: true, fileHints: [], instructions: "" }
 ];
 
-const SAMPLE_REVIEWER_RESULTS = [
-  { reviewer: "correctness", summary: "Found 1 bug", findings: [] },
-  { reviewer: "security", summary: "Found 1 issue", findings: [] }
+const SAMPLE_REVIEWER_RESULTS: ReviewerResult[] = [
+  { reviewer: "correctness", summary: "Found 1 bug", findings: [], raw: "" },
+  { reviewer: "security", summary: "Found 1 issue", findings: [], raw: "" }
 ];
 
 test("formatReport includes header and scope", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
     findings: SAMPLE_FINDINGS
   });
   assert.ok(report.includes("# AI Review: uncommitted changes"));
-  assert.ok(report.includes("Scope: `HEAD~1`"));
+  assert.ok(report.includes("Scope: `all`"));
 });
 
 test("formatReport includes changed files count", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts", "src/b.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -62,7 +69,7 @@ test("formatReport includes changed files count", () => {
 
 test("formatReport includes reviewer ids", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -74,7 +81,7 @@ test("formatReport includes reviewer ids", () => {
 
 test("formatReport shows aggregated flag when aggregated is true", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -86,7 +93,7 @@ test("formatReport shows aggregated flag when aggregated is true", () => {
 
 test("formatReport shows non-aggregated flag when aggregated is false", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -98,7 +105,7 @@ test("formatReport shows non-aggregated flag when aggregated is false", () => {
 
 test("formatReport with findings includes severity, title, problem", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -112,7 +119,7 @@ test("formatReport with findings includes severity, title, problem", () => {
 
 test("formatReport with findings includes category and confidence", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -126,7 +133,7 @@ test("formatReport with findings includes category and confidence", () => {
 
 test("formatReport with findings includes file and line number", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -138,7 +145,7 @@ test("formatReport with findings includes file and line number", () => {
 
 test("formatReport with findings includes reviewers list", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -150,7 +157,7 @@ test("formatReport with findings includes reviewers list", () => {
 
 test("formatReport with findings includes optional fields", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -163,7 +170,7 @@ test("formatReport with findings includes optional fields", () => {
 
 test("formatReport with no findings shows no-issues message", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -175,7 +182,7 @@ test("formatReport with no findings shows no-issues message", () => {
 
 test("formatReport with reviewer results includes summaries", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: SAMPLE_REVIEWER_RESULTS,
@@ -189,12 +196,12 @@ test("formatReport with reviewer results includes summaries", () => {
 });
 
 test("formatReport with reviewer errors shows failed status", () => {
-  const resultsWithError = [
-    { reviewer: "correctness", summary: "", findings: [], error: "LLM API error" },
-    { reviewer: "security", summary: "", findings: [] }
+  const resultsWithError: ReviewerResult[] = [
+    { reviewer: "correctness", summary: "", findings: [], raw: "", error: "LLM API error" },
+    { reviewer: "security", summary: "", findings: [], raw: "" }
   ];
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: resultsWithError,
@@ -206,7 +213,7 @@ test("formatReport with reviewer errors shows failed status", () => {
 
 test("formatReport without reviewer results omits summaries section", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],
@@ -217,7 +224,7 @@ test("formatReport without reviewer results omits summaries section", () => {
 
 test("formatReport with no findings and no reviewer results produces minimal report", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: [],
     reviewers: [],
     reviewerResults: [],
@@ -230,7 +237,7 @@ test("formatReport with no findings and no reviewer results produces minimal rep
 
 test("formatReport with token counts displays token summary at bottom", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: [],
     reviewerResults: [],
@@ -241,7 +248,11 @@ test("formatReport with token counts displays token summary at bottom", () => {
         file: "src/auth.ts",
         title: "Test",
         problem: "Test problem",
-        confidence: "high"
+        whyItMatters: "",
+        suggestedFix: "",
+        suggestedTest: "",
+        confidence: "high",
+        reviewers: []
       }
     ],
     totalInTokens: 1500,
@@ -253,7 +264,7 @@ test("formatReport with token counts displays token summary at bottom", () => {
 
 test("formatReport with zero tokens displays zero", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: [],
     reviewers: [],
     reviewerResults: [],
@@ -267,7 +278,7 @@ test("formatReport with zero tokens displays zero", () => {
 
 test("formatReport with large token counts formats with M suffix", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: [],
     reviewers: [],
     reviewerResults: [],
@@ -281,7 +292,7 @@ test("formatReport with large token counts formats with M suffix", () => {
 
 test("formatReport with token counts and no findings shows token summary", () => {
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: [],
     reviewers: [],
     reviewerResults: [],
@@ -295,18 +306,24 @@ test("formatReport with token counts and no findings shows token summary", () =>
 });
 
 test("formatReport with finding that has no lineStart renders file without colon", () => {
-  const findings = [
+  const findings: NormalizedFinding[] = [
     {
       severity: "low",
       category: "correctness",
       file: "src/a.ts",
+      lineStart: undefined,
+      lineEnd: undefined,
       title: "No line number",
       problem: "Finding without line number",
-      confidence: "high"
+      whyItMatters: "",
+      suggestedFix: "",
+      suggestedTest: "",
+      confidence: "high",
+      reviewers: []
     }
   ];
   const report = formatReport({
-    scope: "HEAD~1",
+    scope: "all",
     changedFiles: ["src/a.ts"],
     reviewers: SAMPLE_REVIEWERS,
     reviewerResults: [],

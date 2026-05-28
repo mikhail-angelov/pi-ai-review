@@ -3,6 +3,7 @@ import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
 import { runAiReview } from "../src/core/review.js";
 import { parseCommandArgs } from "../src/core/args.js";
+import type { ConfidenceLevel, Scope, SeverityLevel } from "../src/core/types.js";
 
 const ScopeEnum = StringEnum(["all", "staged", "unstaged", "untracked"]);
 const SeverityEnum = StringEnum(["low", "medium", "high", "critical"]);
@@ -32,13 +33,13 @@ export default function aiReviewExtension(pi: ExtensionAPI) {
 
         pi.sendMessage({
           customType: "ai-review-report",
-          content: result.report,
+          content: result.report ?? "",
           display: true,
           details: {
             scope: result.scope,
             changedFiles: result.changedFiles,
             findings: result.findings,
-            reviewers: result.reviewers?.map((reviewer: { id: string }) => reviewer.id) ?? [],
+            reviewers: result.reviewers.map((reviewer) => reviewer.id),
             aggregated: result.aggregated,
             totalInTokens: result.totalInTokens ?? 0,
             totalOutTokens: result.totalOutTokens ?? 0
@@ -60,6 +61,7 @@ export default function aiReviewExtension(pi: ExtensionAPI) {
       scope: Type.Optional(ScopeEnum),
       focus: Type.Optional(Type.Array(ReviewerEnum)),
       minSeverity: Type.Optional(SeverityEnum),
+      minConfidence: Type.Optional(SeverityEnum),
       maxFindings: Type.Optional(Type.Number({ description: "Maximum findings to return. Defaults to 20." })),
       writeReport: Type.Optional(Type.Boolean({ description: "Write ai-review.md in the repository root." })),
       runAllReviewers: Type.Optional(Type.Boolean({ description: "Run every reviewer even if file heuristics would skip some." }))
@@ -70,30 +72,31 @@ export default function aiReviewExtension(pi: ExtensionAPI) {
       "Do not use ai_review_uncommitted_changes for broad repository audits or already-merged PRs unless the user explicitly asks for local diff review."
     ],
     async execute(_toolCallId, params, signal, onUpdate, ctx) {
-      onUpdate?.({ content: [{ type: "text", text: "Collecting changes and running review subagents..." }] });
+      onUpdate?.({ content: [{ type: "text", text: "Collecting changes and running review subagents..." }], details: {} });
 
       try {
         const result = await runAiReview({
           cwd: ctx.cwd,
-          scope: params.scope ?? "all",
+          scope: (params.scope ?? "all") as Scope,
           focus: params.focus ?? [],
-          minSeverity: params.minSeverity ?? "medium",
+          minSeverity: (params.minSeverity ?? "medium") as SeverityLevel,
+          minConfidence: (params.minConfidence ?? "medium") as ConfidenceLevel,
           maxFindings: params.maxFindings ?? 20,
           writeReport: params.writeReport ?? false,
           runAllReviewers: params.runAllReviewers ?? false,
           signal,
           onProgress: (message: string) => {
-            onUpdate?.({ content: [{ type: "text", text: message }] });
+            onUpdate?.({ content: [{ type: "text", text: message }], details: {} });
           }
         });
 
         return {
-          content: [{ type: "text", text: result.report }],
+          content: [{ type: "text", text: result.report ?? "" }],
           details: {
             scope: result.scope,
             changedFiles: result.changedFiles,
             findings: result.findings,
-            reviewers: result.reviewers?.map((reviewer: { id: string }) => reviewer.id) ?? [],
+            reviewers: result.reviewers.map((reviewer) => reviewer.id),
             aggregated: result.aggregated,
             totalInTokens: result.totalInTokens ?? 0,
             totalOutTokens: result.totalOutTokens ?? 0
@@ -101,7 +104,7 @@ export default function aiReviewExtension(pi: ExtensionAPI) {
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        onUpdate?.({ content: [{ type: "text", text: `AI Review failed: ${message}` }] });
+        onUpdate?.({ content: [{ type: "text", text: `AI Review failed: ${message}` }], details: {} });
         return {
           content: [{ type: "text", text: `AI Review failed: ${message}` }],
           details: {

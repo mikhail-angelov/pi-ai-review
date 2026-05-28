@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { selectReviewers } from "../src/core/subagents.js";
+import type { ReviewerResult } from "../src/core/types.js";
 
 test("selects all 6 reviewers by default (no heuristic filtering)", () => {
   const reviewers = selectReviewers({ changedFiles: ["docs/readme.md"] }).map((reviewer) => reviewer.id);
@@ -19,7 +20,7 @@ test("focus overrides heuristics", () => {
 
 test("partial reviewer failures return successful results alongside error results", async () => {
   // Verify the error result shape
-  const errorResult = {
+  const errorResult: ReviewerResult = {
     reviewer: "test-reviewer",
     summary: "Skipped — something went wrong",
     findings: [],
@@ -36,7 +37,7 @@ test("partial reviewer failures return successful results alongside error result
   // Verify that flattenReviewerFindings handles error results gracefully
   const { flattenReviewerFindings } = await import("../src/core/findings.js");
 
-  const mixedResults = [
+  const mixedResults: ReviewerResult[] = [
     {
       reviewer: "correctness",
       summary: "Found issues",
@@ -48,13 +49,13 @@ test("partial reviewer failures return successful results alongside error result
 
   const flattened = flattenReviewerFindings(mixedResults);
   assert.equal(flattened.length, 1);
-  assert.equal(flattened[0].reviewers[0], "correctness");
+  assert.equal((flattened[0]["reviewers"] as string[])[0], "correctness");
 });
 
 test("runPiPrint rejects with timeout error when subprocess hangs", async () => {
   // Use a dynamic import with a query param to bust the cache
-  const origTimeout = process.env.PI_AI_REVIEW_TIMEOUT;
-  process.env.PI_AI_REVIEW_TIMEOUT = "200"; // 200ms
+  const origTimeout = process.env["PI_AI_REVIEW_TIMEOUT"];
+  process.env["PI_AI_REVIEW_TIMEOUT"] = "200"; // 200ms
 
   try {
     // Dynamic import with cache bust via query param
@@ -66,7 +67,7 @@ test("runPiPrint rejects with timeout error when subprocess hangs", async () => 
         prompt: "test prompt",
         signal: undefined
       }),
-      (err) => {
+      (err: Error) => {
         assert.ok(
           err.message.includes("timed out") || err.message.includes("timeout"),
           `Expected timeout message, got: ${err.message}`
@@ -76,16 +77,16 @@ test("runPiPrint rejects with timeout error when subprocess hangs", async () => 
     );
   } finally {
     if (origTimeout !== undefined) {
-      process.env.PI_AI_REVIEW_TIMEOUT = origTimeout;
+      process.env["PI_AI_REVIEW_TIMEOUT"] = origTimeout;
     } else {
-      delete process.env.PI_AI_REVIEW_TIMEOUT;
+      delete process.env["PI_AI_REVIEW_TIMEOUT"];
     }
   }
 });
 
 test("runPiPrint rejects with cancellation for AbortController.abort() (no reason)", async () => {
-  const origTimeout = process.env.PI_AI_REVIEW_TIMEOUT;
-  process.env.PI_AI_REVIEW_TIMEOUT = "10000"; // 10s (won't be reached)
+  const origTimeout = process.env["PI_AI_REVIEW_TIMEOUT"];
+  process.env["PI_AI_REVIEW_TIMEOUT"] = "10000"; // 10s (won't be reached)
 
   try {
     const mod = await import("../src/core/subagents.js?v=" + Date.now());
@@ -100,7 +101,7 @@ test("runPiPrint rejects with cancellation for AbortController.abort() (no reaso
         prompt: "test prompt",
         signal: controller.signal
       }),
-      (err) => {
+      (err: Error) => {
         assert.ok(
           err.message.includes("cancelled"),
           `Expected cancellation message, got: ${err.message}`
@@ -110,16 +111,16 @@ test("runPiPrint rejects with cancellation for AbortController.abort() (no reaso
     );
   } finally {
     if (origTimeout !== undefined) {
-      process.env.PI_AI_REVIEW_TIMEOUT = origTimeout;
+      process.env["PI_AI_REVIEW_TIMEOUT"] = origTimeout;
     } else {
-      delete process.env.PI_AI_REVIEW_TIMEOUT;
+      delete process.env["PI_AI_REVIEW_TIMEOUT"];
     }
   }
 });
 
 test("runPiPrint propagates sibling cancellation reason", async () => {
-  const origTimeout = process.env.PI_AI_REVIEW_TIMEOUT;
-  process.env.PI_AI_REVIEW_TIMEOUT = "5000"; // 5s (won't be reached)
+  const origTimeout = process.env["PI_AI_REVIEW_TIMEOUT"];
+  process.env["PI_AI_REVIEW_TIMEOUT"] = "5000"; // 5s (won't be reached)
 
   try {
     const mod = await import("../src/core/subagents.js?v=" + Date.now());
@@ -139,7 +140,7 @@ test("runPiPrint propagates sibling cancellation reason", async () => {
         prompt: "test",
         signal: controller.signal
       }),
-      (err) => {
+      (err: Error) => {
         assert.ok(
           err.message.includes("cancelled"),
           `Expected cancellation message, got: ${err.message}`
@@ -153,9 +154,9 @@ test("runPiPrint propagates sibling cancellation reason", async () => {
     );
   } finally {
     if (origTimeout !== undefined) {
-      process.env.PI_AI_REVIEW_TIMEOUT = origTimeout;
+      process.env["PI_AI_REVIEW_TIMEOUT"] = origTimeout;
     } else {
-      delete process.env.PI_AI_REVIEW_TIMEOUT;
+      delete process.env["PI_AI_REVIEW_TIMEOUT"];
     }
   }
 });

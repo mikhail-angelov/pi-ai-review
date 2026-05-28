@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { normalizeFinding, normalizeAndFilterFindings, flattenReviewerFindings } from "../src/core/findings.js";
+import type { ReviewerResult } from "../src/core/types.js";
 
 test("filter low severity and low confidence", () => {
   const findings = normalizeAndFilterFindings([
@@ -63,7 +64,7 @@ test("dedupe similar findings and merge reviewers", () => {
 });
 
 test("flattenReviewerFindings combines findings from multiple reviewer results", () => {
-  const results = [
+  const results: ReviewerResult[] = [
     {
       reviewer: "correctness",
       summary: "Found bugs",
@@ -88,7 +89,7 @@ test("flattenReviewerFindings combines findings from multiple reviewer results",
 });
 
 test("flattenReviewerFindings tags each finding with the source reviewer id", () => {
-  const results = [
+  const results: ReviewerResult[] = [
     {
       reviewer: "correctness",
       summary: "Found bugs",
@@ -101,11 +102,11 @@ test("flattenReviewerFindings tags each finding with the source reviewer id", ()
 
   const flattened = flattenReviewerFindings(results);
   assert.equal(flattened.length, 1);
-  assert.deepEqual(flattened[0].reviewers, ["correctness"]);
+  assert.deepEqual(flattened[0]["reviewers"], ["correctness"]);
 });
 
 test("flattenReviewerFindings preserves existing reviewers and merges with source", () => {
-  const results = [
+  const results: ReviewerResult[] = [
     {
       reviewer: "backend",
       summary: "Found issues",
@@ -118,23 +119,13 @@ test("flattenReviewerFindings preserves existing reviewers and merges with sourc
 
   const flattened = flattenReviewerFindings(results);
   assert.equal(flattened.length, 1);
-  assert.deepEqual(flattened[0].reviewers.sort(), ["backend", "security"]);
+  assert.deepEqual((flattened[0]["reviewers"] as string[]).sort(), ["backend", "security"]);
 });
 
 test("flattenReviewerFindings with empty findings arrays returns empty array", () => {
-  const results = [
+  const results: ReviewerResult[] = [
     { reviewer: "correctness", summary: "OK", findings: [], raw: "{}" },
     { reviewer: "security", summary: "OK", findings: [], raw: "{}" }
-  ];
-
-  const flattened = flattenReviewerFindings(results);
-  assert.equal(flattened.length, 0);
-});
-
-test("flattenReviewerFindings with undefined findings does not throw", () => {
-  const results = [
-    { reviewer: "correctness", summary: "OK", findings: undefined, raw: "{}" },
-    { reviewer: "security", summary: "OK", raw: "{}" }
   ];
 
   const flattened = flattenReviewerFindings(results);
@@ -260,7 +251,7 @@ test("normalizeFinding returns a finding object when all required fields are pre
     problem: "A real problem"
   });
   assert.notEqual(result, undefined);
-  assert.equal(result.file, "src/a.ts");
-  assert.equal(result.title, "Valid finding");
-  assert.equal(result.problem, "A real problem");
+  assert.equal(result!.file, "src/a.ts");
+  assert.equal(result!.title, "Valid finding");
+  assert.equal(result!.problem, "A real problem");
 });

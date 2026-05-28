@@ -3,21 +3,65 @@ import { REVIEWERS } from "./config.js";
 import { buildReviewerPrompt, buildAggregatorPrompt } from "./prompt.js";
 import { parseJsonObject } from "./json.js";
 import { estimateTokens, formatTokenCount } from "./tokens.js";
+import type { Reviewer, ReviewerResult, SeverityLevel, SpinnerState } from "./types.js";
 
 export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 export const SPINNER_INTERVAL = 80; // ms between frames
 
-export function selectReviewers({ focus = [], changedFiles = [], runAllReviewers = false } = {}) {
+interface SelectReviewersOptions {
+  focus?: string[];
+  changedFiles?: string[];
+  runAllReviewers?: boolean;
+}
+
+interface RunReviewerSubagentsOptions {
+  cwd: string;
+  diff: string;
+  changedFiles: string[];
+  projectContext: string;
+  reviewers: Reviewer[];
+  minSeverity: SeverityLevel;
+  signal?: AbortSignal;
+  onProgress?: (message: string) => void;
+  spinnerState: SpinnerState;
+}
+
+interface RunAggregatorOptions {
+  cwd: string;
+  diff: string;
+  changedFiles: string[];
+  projectContext: string;
+  reviewerResults: ReviewerResult[];
+  signal?: AbortSignal;
+  onProgress?: (message: string) => void;
+}
+
+interface RunPiPrintOptions {
+  cwd: string;
+  prompt: string;
+  signal?: AbortSignal;
+}
+
+export function selectReviewers({ focus = [] }: SelectReviewersOptions = {}): Reviewer[] {
   if (focus.length > 0) {
     const wanted = new Set(focus);
     return REVIEWERS.filter((reviewer) => wanted.has(reviewer.id));
   }
 
-  // Run all reviewers by default regardless of changed file heuristics.
   return REVIEWERS;
 }
 
-export async function runReviewerSubagents({ cwd, diff, changedFiles, projectContext, reviewers, minSeverity, signal, onProgress, spinnerState }) {
+export async function runReviewerSubagents({
+  cwd,
+  diff,
+  changedFiles,
+  projectContext,
+  reviewers,
+  minSeverity,
+  signal,
+  onProgress,
+  spinnerState
+}: RunReviewerSubagentsOptions): Promise<ReviewerResult[]> {
   const abortController = new AbortController();
   const total = reviewers.length;
   let completed = 0;
@@ -31,96 +75,93 @@ export async function runReviewerSubagents({ cwd, diff, changedFiles, projectCon
     onProgress?.(`running:${running}  done:${completed}/${total}  in:${inStr}  out:${outStr}`);
   };
 
-  const tasks = reviewers.map((reviewer) => async () => {
+  const tasks = reviewers.map((reviewer) => async (): Promise<ReviewerResult> => {
     running += 1;
-    if (spinnerState) spinnerState.running = running;
+    spinnerState.running = running;
     onProgress?.(`Running ${reviewer.label}...`);
     emitTokenProgress();
     const prompt = buildReviewerPrompt({ reviewer, diff, changedFiles, projectContext, minSeverity });
     totalInTokens += estimateTokens(prompt);
-    if (spinnerState) spinnerState.totalInTokens = totalInTokens;
-    let raw;
+    spinnerState.totalInTokens = totalInTokens;
+    let raw: string;
     try {
       raw = await runPiPrint({ cwd, prompt, signal: combineSignals(signal, abortController.signal) });
     } catch (error) {
       abortController.abort(error);
       completed += 1;
       running -= 1;
-      if (spinnerState) { spinnerState.completed = completed; spinnerState.running = running; }
-      onProgress?.(`${reviewer.label} failed: ${error.message}`);
+      spinnerState.completed = completed;
+      spinnerState.running = running;
+      onProgress?.(`${reviewer.label} failed: ${(error as Error).message}`);
       emitTokenProgress();
       return {
         reviewer: reviewer.id,
-        summary: `Skipped — ${error.message}`,
+        summary: `Skipped — ${(error as Error).message}`,
         findings: [],
         raw: "",
-        error: error.message
+        error: (error as Error).message
       };
     }
     totalOutTokens += estimateTokens(raw);
-    if (spinnerState) spinnerState.totalOutTokens = totalOutTokens;
+    spinnerState.totalOutTokens = totalOutTokens;
     try {
       const parsed = parseJsonObject(raw);
       completed += 1;
       running -= 1;
-      if (spinnerState) { spinnerState.completed = completed; spinnerState.running = running; }
+      spinnerState.completed = completed;
+      spinnerState.running = running;
       emitTokenProgress();
       return normalizeReviewerResult(reviewer.id, parsed, raw);
     } catch (error) {
       completed += 1;
       running -= 1;
-      if (spinnerState) { spinnerState.completed = completed; spinnerState.running = running; }
-      onProgress?.(`${reviewer.label} returned invalid JSON: ${error.message}`);
+      spinnerState.completed = completed;
+      spinnerState.running = running;
+      onProgress?.(`${reviewer.label} returned invalid JSON: ${(error as Error).message}`);
       emitTokenProgress();
       return {
         reviewer: reviewer.id,
-        summary: `Skipped — invalid JSON: ${error.message}`,
+        summary: `Skipped — invalid JSON: ${(error as Error).message}`,
         findings: [],
         raw,
-        error: error.message
+        error: (error as Error).message
       };
     }
   });
 
-  let results;
-  try {
-    results = await runAllConcurrently(tasks);
-    return results;
-  } finally {
-    if (results) {
-      const failed = results.filter((r) => r.error);
-      if (failed.length > 0) {
-        onProgress?.(`${failed.length} reviewer(s) failed: ${failed.map((r) => r.reviewer).join(", ")}`);
-      }
-    }
+  const results = await Promise.all(tasks.map((task) => task()));
+  const failed = results.filter((r) => r.error);
+  if (failed.length > 0) {
+    onProgress?.(`${failed.length} reviewer(s) failed: ${failed.map((r) => r.reviewer).join(", ")}`);
   }
+  return results;
 }
 
-export async function runAggregatorSubagent({ cwd, diff, changedFiles, projectContext, reviewerResults, signal, onProgress }) {
+export async function runAggregatorSubagent({ cwd, diff, changedFiles, projectContext, reviewerResults, signal, onProgress }: RunAggregatorOptions): Promise<ReviewerResult> {
   onProgress?.("Running Final Aggregator...");
   const prompt = buildAggregatorPrompt({ diff, changedFiles, projectContext, reviewerResults });
   const raw = await runPiPrint({ cwd, prompt, signal });
   const parsed = parseJsonObject(raw);
   return {
     reviewer: "aggregator",
-    summary: parsed.summary ?? "Aggregated review results.",
-    findings: Array.isArray(parsed.findings) ? parsed.findings : [],
+    summary: typeof parsed["summary"] === "string" ? parsed["summary"] : "Aggregated review results.",
+    findings: Array.isArray(parsed["findings"]) ? parsed["findings"] as ReviewerResult["findings"] : [],
     raw
   };
 }
 
-export async function runPiPrint({ cwd, prompt, signal }) {
+export async function runPiPrint({ cwd, prompt, signal }: RunPiPrintOptions): Promise<string> {
   return new Promise((resolve, reject) => {
     const subagentTimeout = (() => {
-      const n = Number(process.env.PI_AI_REVIEW_TIMEOUT);
+      const n = Number(process.env["PI_AI_REVIEW_TIMEOUT"]);
       return Number.isFinite(n) && n >= 0 ? n : 300_000;
     })();
     const timeoutSignal = AbortSignal.timeout(subagentTimeout);
-    const combinedSignal = combineSignals(signal, timeoutSignal);
+    const combinedSignal = combineSignals(signal, timeoutSignal) as AbortSignal;
 
     const onAbort = () => {
-      const reason = combinedSignal.reason;
-      if (reason?.name === "TimeoutError") {
+      const reason = combinedSignal.reason as unknown;
+      if (reason instanceof Error && reason.name === "TimeoutError") {
         reject(new Error(`pi subagent timed out after ${subagentTimeout / 1000}s`));
       } else if (reason instanceof Error) {
         reject(new Error(`pi subagent cancelled: ${reason.message}`));
@@ -142,7 +183,6 @@ export async function runPiPrint({ cwd, prompt, signal }) {
       signal: combinedSignal,
       env: {
         ...process.env,
-        // Prevent nested extension prompts from being confused by npm wrappers.
         PI_AI_REVIEW_SUBAGENT: "5"
       }
     });
@@ -152,18 +192,14 @@ export async function runPiPrint({ cwd, prompt, signal }) {
 
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
-    child.stdout.on("data", (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on("data", (chunk) => {
-      stderr += chunk;
-    });
+    child.stdout.on("data", (chunk: string) => { stdout += chunk; });
+    child.stderr.on("data", (chunk: string) => { stderr += chunk; });
 
-    child.on("error", (error) => {
+    child.on("error", (error: Error) => {
       combinedSignal.removeEventListener("abort", onAbort);
       reject(error);
     });
-    child.on("close", (code) => {
+    child.on("close", (code: number | null) => {
       combinedSignal.removeEventListener("abort", onAbort);
       if (code !== 0) {
         reject(new Error(`pi subagent exited with code ${code}: ${stderr || stdout}`));
@@ -176,33 +212,29 @@ export async function runPiPrint({ cwd, prompt, signal }) {
   });
 }
 
-function combineSignals(...signals) {
-  const valid = signals.filter(Boolean);
+function combineSignals(...signals: (AbortSignal | undefined)[]): AbortSignal | undefined {
+  const valid = signals.filter((s): s is AbortSignal => s != null);
   if (valid.length === 0) return undefined;
   if (valid.length === 1) return valid[0];
   return AbortSignal.any(valid);
 }
 
-function normalizeReviewerResult(defaultReviewer, parsed, raw) {
+function normalizeReviewerResult(defaultReviewer: string, parsed: Record<string, unknown>, raw: string): ReviewerResult {
   return {
-    reviewer: parsed.reviewer || defaultReviewer,
-    summary: parsed.summary || "",
-    findings: Array.isArray(parsed.findings) ? parsed.findings : [],
+    reviewer: typeof parsed["reviewer"] === "string" ? parsed["reviewer"] : defaultReviewer,
+    summary: typeof parsed["summary"] === "string" ? parsed["summary"] : "",
+    findings: Array.isArray(parsed["findings"]) ? parsed["findings"] as ReviewerResult["findings"] : [],
     raw
   };
 }
 
-async function runAllConcurrently(tasks) {
-  return Promise.all(tasks.map((task) => task()));
-}
-
-export function startSpinner({ total, getProgress }) {
+export function startSpinner({ total, getProgress }: { total: number; getProgress: () => SpinnerState }): { stop: () => void } {
   if (!process.stderr.isTTY) {
     return { stop: () => {} };
   }
 
   let frameIndex = 0;
-  let intervalId;
+  let intervalId: ReturnType<typeof setInterval>;
 
   const tick = () => {
     const frame = SPINNER_FRAMES[frameIndex % SPINNER_FRAMES.length];

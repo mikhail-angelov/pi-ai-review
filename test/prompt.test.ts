@@ -167,8 +167,8 @@ test("buildAggregatorPrompt renders (none) for empty changed files", () => {
 
 test("buildAggregatorPrompt includes reviewer results as JSON", () => {
   const reviewerResults = [
-    { reviewer: "correctness", summary: "Found 2 bugs", findings: [] },
-    { reviewer: "security", summary: "No issues", findings: [] }
+    { reviewer: "correctness", summary: "Found 2 bugs", findings: [], raw: "" },
+    { reviewer: "security", summary: "No issues", findings: [], raw: "" }
   ];
   const prompt = buildAggregatorPrompt({
     diff: MINIMAL_DIFF,

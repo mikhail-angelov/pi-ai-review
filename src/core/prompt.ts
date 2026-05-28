@@ -1,6 +1,22 @@
 import { truncate } from "./context.js";
+import type { Reviewer, ReviewerResult, SeverityLevel } from "./types.js";
 
-export function buildReviewerPrompt({ reviewer, diff, changedFiles, projectContext, minSeverity = "medium" }) {
+interface ReviewerPromptOptions {
+  reviewer: Reviewer;
+  diff: string;
+  changedFiles: string[];
+  projectContext: string;
+  minSeverity?: SeverityLevel;
+}
+
+interface AggregatorPromptOptions {
+  diff: string;
+  changedFiles: string[];
+  projectContext: string;
+  reviewerResults: ReviewerResult[];
+}
+
+export function buildReviewerPrompt({ reviewer, diff, changedFiles, projectContext, minSeverity = "medium" }: ReviewerPromptOptions): string {
   const changedFilesText = changedFiles.length > 0 ? changedFiles.map((file) => `- ${file}`).join("\n") : "(none)";
   return `You are ${reviewer.label}, one isolated sub-agent in a multi-agent pre-commit code review.
 
@@ -21,7 +37,7 @@ Changed files:
 ${changedFilesText}
 
 Project context:
-${projectContext?.trim() ? truncate(projectContext, 36_000) : "(no project context files found)"}
+${projectContext.trim() ? truncate(projectContext, 36_000) : "(no project context files found)"}
 
 Diff:
 ${truncate(diff, 120_000)}
@@ -50,7 +66,7 @@ Schema:
 }`;
 }
 
-export function buildAggregatorPrompt({ diff, changedFiles, projectContext, reviewerResults }) {
+export function buildAggregatorPrompt({ diff, changedFiles, projectContext, reviewerResults }: AggregatorPromptOptions): string {
   const changedFilesText = changedFiles.map((file) => `- ${file}`).join("\n") || "(none)";
   return `You are the final aggregator for a multi-subagent pre-commit review.
 
@@ -60,7 +76,7 @@ Changed files:
 ${changedFilesText}
 
 Project context:
-${projectContext?.trim() ? truncate(projectContext, 24_000) : "(no project context files found)"}
+${projectContext.trim() ? truncate(projectContext, 24_000) : "(no project context files found)"}
 
 Diff:
 ${truncate(diff, 80_000)}

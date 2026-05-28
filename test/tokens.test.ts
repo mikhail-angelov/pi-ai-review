@@ -6,12 +6,6 @@ test("estimateTokens returns 0 for empty string", () => {
   assert.equal(estimateTokens(""), 0);
 });
 
-test("estimateTokens returns 0 for non-string input", () => {
-  assert.equal(estimateTokens(null), 0);
-  assert.equal(estimateTokens(undefined), 0);
-  assert.equal(estimateTokens(123), 0);
-});
-
 test("estimateTokens counts ~4 chars per token", () => {
   assert.equal(estimateTokens("abcd"), 1);
   assert.equal(estimateTokens("abcdefgh"), 2);

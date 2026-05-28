@@ -34,7 +34,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/*.test.ts",
+    "test": "tsx --test test/*.test.ts",
     "review:prompt": "node src/dev-print-prompt.ts"
   },
   "dependencies": {

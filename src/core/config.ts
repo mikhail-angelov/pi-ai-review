@@ -1,4 +1,6 @@
-export const REVIEWERS = [
+import type { ConfidenceLevel, Reviewer, SeverityLevel } from "./types.js";
+
+export const REVIEWERS: Reviewer[] = [
   {
     id: "correctness",
     label: "Correctness Reviewer",
@@ -43,7 +45,7 @@ export const REVIEWERS = [
   }
 ];
 
-export const DEFAULT_IGNORE_PATTERNS = [
+export const DEFAULT_IGNORE_PATTERNS: RegExp[] = [
   /(^|\/)node_modules\//,
   /(^|\/)dist\//,
   /(^|\/)build\//,
@@ -60,14 +62,14 @@ export const DEFAULT_IGNORE_PATTERNS = [
   /\.(png|jpg|jpeg|gif|webp|ico|svg|pdf|zip|gz|tar|mp4|mov|mp3|woff2?|ttf)$/i
 ];
 
-export const SEVERITY_RANK = {
+export const SEVERITY_RANK: Record<SeverityLevel, number> = {
   low: 1,
   medium: 2,
   high: 3,
   critical: 4
 };
 
-export const CONFIDENCE_RANK = {
+export const CONFIDENCE_RANK: Record<ConfidenceLevel, number> = {
   low: 1,
   medium: 2,
   high: 3

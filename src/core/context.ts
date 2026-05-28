@@ -18,8 +18,8 @@ const DEFAULT_CONTEXT_FILES = [
 
 const MAX_CONTEXT_FILE_BYTES = 1_048_576; // 1 MB — skip files larger than this
 
-export function loadProjectContext({ cwd = process.cwd(), maxFileChars = 12_000 } = {}) {
-  const parts = [];
+export function loadProjectContext({ cwd = process.cwd(), maxFileChars = 12_000 } = {}): string {
+  const parts: string[] = [];
   for (const relativePath of DEFAULT_CONTEXT_FILES) {
     const absolutePath = join(cwd, relativePath);
     try {
@@ -45,7 +45,7 @@ export function loadProjectContext({ cwd = process.cwd(), maxFileChars = 12_000 
   return parts.join("\n\n");
 }
 
-export function truncate(text, maxChars) {
+export function truncate(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars)}\n\n...[truncated ${text.length - maxChars} chars]`;
 }

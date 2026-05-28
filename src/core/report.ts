@@ -1,7 +1,19 @@
 import { formatTokenCount } from "./tokens.js";
+import type { NormalizedFinding, Reviewer, ReviewerResult } from "./types.js";
 
-export function formatReport({ scope, changedFiles, reviewers, reviewerResults, findings, aggregated = true, totalInTokens = 0, totalOutTokens = 0 }) {
-  const lines = [];
+interface FormatReportOptions {
+  scope: string;
+  changedFiles: string[];
+  reviewers: Reviewer[];
+  reviewerResults: ReviewerResult[];
+  findings: NormalizedFinding[];
+  aggregated?: boolean;
+  totalInTokens?: number;
+  totalOutTokens?: number;
+}
+
+export function formatReport({ scope, changedFiles, reviewers, reviewerResults, findings, aggregated = true, totalInTokens = 0, totalOutTokens = 0 }: FormatReportOptions): string {
+  const lines: string[] = [];
   lines.push("# AI Review: uncommitted changes");
   lines.push("");
   lines.push(`Scope: \`${scope}\``);
@@ -10,7 +22,7 @@ export function formatReport({ scope, changedFiles, reviewers, reviewerResults, 
   lines.push(`Aggregation: ${aggregated ? "LLM aggregator + local dedupe" : "local dedupe only"}`);
   lines.push("");
 
-  if (reviewerResults?.length) {
+  if (reviewerResults.length) {
     lines.push("## Reviewer summaries");
     for (const result of reviewerResults) {
       const status = result.error ? "⚠️ failed" : "✅ completed";
@@ -37,7 +49,7 @@ export function formatReport({ scope, changedFiles, reviewers, reviewerResults, 
     lines.push(`- Category: ${finding.category}`);
     lines.push(`- Confidence: ${finding.confidence}`);
     lines.push(`- File: ${finding.file}${finding.lineStart ? `:${finding.lineStart}` : ""}`);
-    if (finding.reviewers?.length) lines.push(`- Reviewers: ${finding.reviewers.join(", ")}`);
+    if (finding.reviewers.length) lines.push(`- Reviewers: ${finding.reviewers.join(", ")}`);
     lines.push("");
     lines.push(`**Problem:** ${finding.problem}`);
     if (finding.whyItMatters) {
