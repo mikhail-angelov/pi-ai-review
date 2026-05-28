@@ -1,0 +1,55 @@
+{
+  "name": "pi-ai-review",
+  "version": "0.1.0",
+  "description": "Low-noise multi-subagent AI review of uncommitted git changes for pi.dev.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Michael Angelov",
+  "keywords": [
+    "pi",
+    "pi-coding-agent",
+    "extension",
+    "code-review",
+    "ai-review",
+    "pre-commit"
+  ],
+  "pi": {
+    "extensions": [
+      "./extensions/index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ],
+    "prompts": [
+      "./prompts"
+    ]
+  },
+  "files": [
+    "extensions/",
+    "src/",
+    "skills/",
+    "prompts/",
+    "schemas/",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.ts",
+    "review:prompt": "node src/dev-print-prompt.ts"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "latest",
+    "typebox": "^1.0.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=0.70.0"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "latest",
+    "tsx": "^4.22.3",
+    "typescript": "^6.0.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
