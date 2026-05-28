@@ -17,6 +17,7 @@ It is designed for pre-commit review, not broad repository auditing.
   - architecture
   - frontend
   - backend
+  - performance (opt-in, disabled by default)
 - final aggregator pass
 - local normalization, severity filtering, and deduplication
 - optional `ai-review.md` report output
@@ -141,7 +142,7 @@ The extension exposes the `ai_review_uncommitted_changes` tool so the main agent
 ```json
 {
   "scope": "all | staged | unstaged | untracked",
-  "focus": ["correctness", "security", "tests", "architecture", "frontend", "backend"],
+  "focus": ["correctness", "security", "tests", "architecture", "frontend", "backend", "performance"],
   "minSeverity": "low | medium | high | critical",
   "maxFindings": 20,
   "writeReport": false,
@@ -173,7 +174,8 @@ selectReviewers
   ├─ tests
   ├─ architecture
   ├─ frontend
-  └─ backend
+  ├─ backend
+  └─ performance (opt-in)
   ↓
 run reviewer subagents with: pi --no-builtin-tools -p
   ↓
@@ -209,6 +211,7 @@ It should report only:
 - frontend state/UX bugs
 - backend validation/auth/data consistency bugs
 - API/type contract breaks
+- performance regressions (opt-in)
 
 It should not report:
 
